@@ -30,7 +30,7 @@ DEFAULT_CONFIG = {
     },
     "gateway": {"mode": "local"},
     "api": {"host": "127.0.0.1", "port": 8765},
-    "device": {},
+    "device": {"user_id": "local-user"},
     "audit": {},
     "db": {"path": "~/.humanlink/humanlink.db"},
 }
@@ -41,7 +41,11 @@ class HumanLinkVerifier:
         self.config_path = os.path.expanduser(config_path)
         self.config = self._load_config(self.config_path)
         self.store = SQLiteStore(self.config.db["path"])
-        self.device_registry = DeviceRegistry(self.store, self.config.device.get("did"))
+        self.device_registry = DeviceRegistry(
+            self.store,
+            self.config.device.get("did"),
+            self.config.device.get("user_id", "local-user"),
+        )
 
     def _load_config(self, path: str) -> Config:
         raw = {}
@@ -58,6 +62,9 @@ class HumanLinkVerifier:
     def get_required_issuer_did(self, user_id: Optional[str] = None) -> str:
         return self.device_registry.get_required_issuer_did(user_id)
 
+    def register_local_device(self, device_did: str, user_id: Optional[str] = None) -> None:
+        self.device_registry.record_device_did(device_did, user_id)
+
     def create_challenge(
         self,
         action: str,
@@ -66,8 +73,9 @@ class HumanLinkVerifier:
         display_summary: str,
         risk: str,
         origin: str = "local://openclaw",
+        user_id: Optional[str] = None,
     ) -> dict:
-        required_issuer_did = self.get_required_issuer_did()
+        required_issuer_did = self.get_required_issuer_did(user_id)
         nonce = secrets.token_hex(8)
         action_hash = build_action_hash(
             action=action,

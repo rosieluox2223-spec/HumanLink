@@ -1,5 +1,5 @@
 hardware:
-  serial_port: null
+  serial_port: "/dev/cu.usbserial-0001"
   usb_baud: 115200
 
 protocol:
@@ -20,7 +20,7 @@ api:
   port: 8765
 
 device:
-  did: "did:key:z81eMDXfXd8oa9zX6gd2tusvHav22R4gPtrEVWkh9ay9RKPaHx2kUdRXxzvB8UguZTeYPPw3Pxd3MeZZAXhB84oQNHL"
+  user_id: "local-user"
 
 db:
   path: "~/.humanlink/humanlink.db"

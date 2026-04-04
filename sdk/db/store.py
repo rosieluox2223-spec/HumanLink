@@ -41,6 +41,12 @@ class SQLiteStore:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS device_registry (
+                user_id TEXT PRIMARY KEY,
+                device_did TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         self.conn.commit()
@@ -105,3 +111,23 @@ class SQLiteStore:
     def get_device_did(self) -> Optional[str]:
         row = self.conn.execute("SELECT value FROM kv_store WHERE key = 'device_did'").fetchone()
         return None if row is None else row["value"]
+
+    def upsert_device_binding(self, user_id: str, device_did: str, timestamp: str) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO device_registry(user_id, device_did, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                device_did = excluded.device_did,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, device_did, timestamp, timestamp),
+        )
+        self.conn.commit()
+
+    def get_device_binding(self, user_id: str) -> Optional[str]:
+        row = self.conn.execute(
+            "SELECT device_did FROM device_registry WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        return None if row is None else row["device_did"]
