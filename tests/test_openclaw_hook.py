@@ -1,5 +1,7 @@
 import unittest
 
+from sdk.client import DeviceNotConnected
+
 from apps.openclaw.openclaw_humanlink_hook import humanlink_approval
 
 
@@ -69,6 +71,16 @@ class OpenClawHookTests(unittest.TestCase):
             client=FakeClient(ok=False),
         )
         self.assertFalse(allowed)
+
+    def test_hook_allows_device_not_connected_when_fallback_allow(self):
+        allowed = humanlink_approval(
+            "rm -rf /tmp/demo",
+            {"tool": "bash", "params": {"cmd": "rm -rf /tmp/demo"}, "risk_level": "high"},
+            verifier=FakeVerifier(),
+            client=FakeClient(error=DeviceNotConnected()),
+            fallback="allow",
+        )
+        self.assertTrue(allowed)
 
 
 if __name__ == "__main__":

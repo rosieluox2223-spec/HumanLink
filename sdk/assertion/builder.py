@@ -12,6 +12,9 @@ def build_auth_h_doc(
     challenge: Dict[str, Any],
     device_did: str,
     attestation: Dict[str, Any] | None = None,
+    *,
+    assertion_id: str | None = None,
+    created: str | None = None,
 ) -> bytes:
     # Firmware receives h_doc before fingerprint matching completes, so the
     # pre-sign skeleton must stay stable and use placeholder subject/evidence.
@@ -19,6 +22,8 @@ def build_auth_h_doc(
         challenge=challenge,
         device_did=device_did,
         attestation=attestation,
+        assertion_id=assertion_id,
+        created=created,
     )
     return compute_h_doc(skeleton)
 
@@ -69,16 +74,23 @@ def build_assertion(
     challenge: Dict[str, Any],
     response: DeviceAuthResponse,
     attestation: Dict[str, Any] | None = None,
+    *,
+    assertion_id: str | None = None,
+    created: str | None = None,
 ) -> Dict[str, Any]:
     auth_h_doc = build_auth_h_doc(
         challenge=challenge,
         device_did=challenge["requiredIssuerDID"],
         attestation=attestation,
+        assertion_id=assertion_id,
+        created=created,
     )
     skeleton = build_assertion_skeleton(
         challenge=challenge,
         device_did=challenge["requiredIssuerDID"],
         attestation=attestation,
+        assertion_id=assertion_id,
+        created=created,
         matched_id=response.matched_id,
         score=response.score,
         sensor_serial=response.sensor_serial,

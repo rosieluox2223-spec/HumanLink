@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import uuid
 from typing import Any, Dict, Optional
 
 from sdk.assertion.builder import build_assertion, build_auth_h_doc
 from sdk.crypto.hash_engine import rebuild_signed_hash
 from sdk.hardware.protocol import DeviceProtocolError, raise_for_error_response
 from sdk.hardware.usb_bridge import DeviceNotConnected, USBSerialBridge, USBTimeoutError
-from sdk.types import DEFAULT_ATTESTATION, DeviceAuthResponse
+from sdk.types import DEFAULT_ATTESTATION, DeviceAuthResponse, isoformat_z, utc_now
 
 
 class HumanLinkClient:
@@ -65,10 +66,14 @@ class HumanLinkClient:
         raise DeviceProtocolError("device DID not present in response")
 
     def request_auth(self, challenge: Dict[str, Any], timeout_seconds: int = 30) -> Dict[str, Any]:
+        assertion_id = f"urn:uuid:{uuid.uuid4()}"
+        created = isoformat_z(utc_now())
         auth_h_doc = build_auth_h_doc(
             challenge=challenge,
             device_did=challenge["requiredIssuerDID"],
             attestation=self.attestation,
+            assertion_id=assertion_id,
+            created=created,
         )
         request = {
             "cmd": "auth",
@@ -99,7 +104,13 @@ class HumanLinkClient:
             exc.auth_response = dict(message)
             raise exc
 
-        assertion = build_assertion(challenge=challenge, response=response, attestation=self.attestation)
+        assertion = build_assertion(
+            challenge=challenge,
+            response=response,
+            attestation=self.attestation,
+            assertion_id=assertion_id,
+            created=created,
+        )
         if assertion["proof"]["signedHash"] != response.signed_hash:
             exc = DeviceProtocolError("device signed_hash mismatch")
             exc.auth_response = dict(message)

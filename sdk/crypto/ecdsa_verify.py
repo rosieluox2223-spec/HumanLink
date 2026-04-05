@@ -12,7 +12,7 @@ def verify_assertion_signature(pubkey_bytes: bytes, signed_hash: bytes, signatur
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import ec
-        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature, Prehashed
     except ModuleNotFoundError as exc:
         raise SignatureVerificationUnavailable(
             "cryptography is required for ECDSA verification"
@@ -31,7 +31,7 @@ def verify_assertion_signature(pubkey_bytes: bytes, signed_hash: bytes, signatur
     public_key = ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
 
     try:
-        public_key.verify(signature_der, signed_hash, ec.ECDSA(hashes.Prehashed(hashes.SHA256())))
+        public_key.verify(signature_der, signed_hash, ec.ECDSA(Prehashed(hashes.SHA256())))
     except InvalidSignature:
         return False
     return True

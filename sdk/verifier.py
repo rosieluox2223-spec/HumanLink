@@ -172,6 +172,8 @@ class HumanLinkVerifier:
             challenge=assertion["challenge"],
             device_did=assertion["device"]["id"],
             attestation=assertion["device"]["attestation"],
+            assertion_id=assertion["id"],
+            created=assertion["created"],
         )
         try:
             rebuilt_signed_hash = rebuild_signed_hash(
