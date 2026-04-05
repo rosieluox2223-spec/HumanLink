@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import os
 from typing import Any, Dict, Optional, Tuple
@@ -75,11 +75,18 @@ def _fallback_decision(fallback: str) -> bool:
         return False
     if fallback_value == "allow":
         return True
+    # "deny" and "ui": SDK returns False; caller may trigger UI path.
     return False
-
-
+# 功能：OpenClaw approval_hook 实现，基于命令字符串和上下文构建认证挑战，并通过 HumanLinkClient 与设备交互获取认证断言，最后使用 HumanLinkVerifier 验证断言的有效性，并记录审计日志。支持 USB 超时和设备未连接的异常处理，以及可配置的 fallback 策略。
+# 参数说明：
+# - command: 原始命令字符串，供日志记录和展示摘要使用
+# - context: 包含 tool、params、risk_level 等字段的上下文信息，用于构建认证挑战
+# - config_path: 可选的配置文件路径，默认为 ~/.humanlink/config.yaml
+# - verifier: 可选的 HumanLinkVerifier 实例，如果未提供则会根据 config_path 创建一个新的实例
+# - client: 可选的 HumanLinkClient 实例，如果未提供则会根据 verifier 的配置创建一个新的实例
+# - fallback: 当设备未连接时的处理策略，默认为 "deny"，可选值包括 "deny"、"ui" 和 "allow"
 def humanlink_approval(
-    command: str,
+    command: str, # 原始命令字符串，供日志记录和展示摘要使用
     context: Dict[str, Any],
     *,
     config_path: str = DEFAULT_CONFIG_PATH,
@@ -87,6 +94,13 @@ def humanlink_approval(
     client: Optional[HumanLinkClient] = None,
     fallback: str = "deny",
 ) -> bool:
+    """
+    OpenClaw approval_hook implementation.
+
+    Returns:
+        True:  approved
+        False: rejected/timeout/error
+    """
     local_verifier = verifier or HumanLinkVerifier(config_path=config_path)
     active_client = client or HumanLinkClient(
         port=local_verifier.config.hardware.get("serial_port"),
@@ -178,7 +192,7 @@ def build_app(config_path: str = DEFAULT_CONFIG_PATH, client: Optional[HumanLink
         result = verifier.verify(assertion=assertion, challenge=challenge)
         app.state.last_result = result.to_dict()
         return {"challenge": challenge, "assertion": assertion, "verification": result.to_dict()}
-
+    
     @app.post("/auth/approval")
     def auth_approval(payload: Dict[str, Any]):
         required = ["command", "context"]
@@ -214,3 +228,4 @@ def build_app(config_path: str = DEFAULT_CONFIG_PATH, client: Optional[HumanLink
         return verifier.get_device_attestation()
 
     return app
+

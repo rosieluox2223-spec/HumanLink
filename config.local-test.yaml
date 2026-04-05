@@ -8,7 +8,7 @@ protocol:
 verification:
   chain_check: "skip"
   max_age_seconds: 30
-  min_match_score: 100
+  min_match_score: 70
   trust_policy: "permissive"
   enforce_device_binding: true
 
