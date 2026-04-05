@@ -21,6 +21,7 @@ def build_app(config_path: str, client: Optional[HumanLinkClient] = None):
 
     app = FastAPI(title="HumanLink Local SDK", version="0.3")
     app.state.last_result = None
+    app.state.last_device_identity = None
 
     @app.post("/auth/challenge")
     def auth_challenge(payload: Dict[str, Any]):
@@ -36,6 +37,7 @@ def build_app(config_path: str, client: Optional[HumanLinkClient] = None):
             display_summary=payload["display_summary"],
             risk=payload["risk"],
             origin=payload.get("origin", "local://openclaw"),
+            user_id=payload.get("user_id"),
         )
         assertion = active_client.request_auth(challenge=challenge, timeout_seconds=int(payload.get("timeout_seconds", 30)))
         result = verifier.verify(assertion=assertion, challenge=challenge)
@@ -48,7 +50,11 @@ def build_app(config_path: str, client: Optional[HumanLinkClient] = None):
 
     @app.get("/device/did")
     def device_did():
-        return verifier.get_device_did_document()
+        identity = active_client.get_device_identity()
+        app.state.last_device_identity = identity
+        device_did = str(identity["device_did"])
+        verifier.register_local_device(device_did)
+        return {"device_did": device_did, "did_document": verifier.get_device_did_document()}
 
     @app.get("/device/attestation")
     def device_attestation():

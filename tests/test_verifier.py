@@ -57,6 +57,7 @@ class VerifierTests(unittest.TestCase):
 
     def test_verify_rejects_device_binding_mismatch(self):
         assertion = self._build_assertion()
+        assertion["device"]["id"] = "did:key:zMismatchDevice"
         result = self.verifier.verify(assertion, self.challenge)
         self.assertFalse(result.valid)
         self.assertEqual(result.failure_reason, "DEVICE_BINDING_MISMATCH")

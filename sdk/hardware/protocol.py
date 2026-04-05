@@ -23,7 +23,14 @@ def encode_message(message: Dict[str, Any]) -> bytes:
     return (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def is_json_message(payload: bytes) -> bool:
+    stripped = payload.strip()
+    return bool(stripped) and stripped.startswith(b"{") and stripped.endswith(b"}")
+
+
 def decode_message(payload: bytes) -> Dict[str, Any]:
+    if not is_json_message(payload):
+        raise DeviceProtocolError("device returned non-protocol log line")
     try:
         return json.loads(payload.decode("utf-8").strip())
     except json.JSONDecodeError as exc:

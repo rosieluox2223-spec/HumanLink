@@ -1,9 +1,9 @@
-import base64
 import unittest
 
 from sdk.assertion.builder import build_assertion, build_assertion_skeleton
 from sdk.identity.did_resolver import did_from_pubkey
 from sdk.types import DeviceAuthResponse
+import base64
 
 
 class AssertionBuilderTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class AssertionBuilderTests(unittest.TestCase):
         self.assertEqual(skeleton["device"]["id"], self.did)
         self.assertNotIn("proof", skeleton)
 
-    def test_build_assertion_uses_derived_did(self):
+    def test_build_assertion_uses_challenge_did_and_keeps_pubkey(self):
         response = DeviceAuthResponse(
             protocol="0.3",
             matched_id=1,
@@ -45,6 +45,7 @@ class AssertionBuilderTests(unittest.TestCase):
         assertion = build_assertion(self.challenge, response)
         self.assertEqual(assertion["device"]["id"], self.did)
         self.assertEqual(assertion["proof"]["verificationMethod"], f"{self.did}#key-0")
+        self.assertEqual(assertion["proof"]["publicKey"], base64.b64encode(self.pubkey).decode("ascii"))
         self.assertEqual(assertion["subject"]["localId"], "slot-01")
 
 

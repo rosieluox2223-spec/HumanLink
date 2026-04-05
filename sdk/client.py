@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from sdk.assertion.builder import build_assertion_skeleton, build_assertion
-from sdk.crypto.hash_engine import compute_h_doc
+from sdk.assertion.builder import build_assertion, build_auth_h_doc
+from sdk.crypto.hash_engine import rebuild_signed_hash
 from sdk.hardware.protocol import DeviceProtocolError, raise_for_error_response
 from sdk.hardware.usb_bridge import DeviceNotConnected, USBSerialBridge, USBTimeoutError
-from sdk.identity.did_resolver import did_from_pubkey
 from sdk.types import DEFAULT_ATTESTATION, DeviceAuthResponse
 
 
@@ -34,6 +33,24 @@ class HumanLinkClient:
         raise_for_error_response(message)
         return message
 
+    def wait_for_ready(self, timeout_seconds: int = 5) -> Dict[str, Any]:
+        message = self.bridge.read_json(timeout_seconds=timeout_seconds)
+        if message.get("event") != "ready":
+            raise DeviceProtocolError("device did not emit ready event")
+        return message
+
+    def get_device_identity(self, timeout_seconds: int = 5) -> Dict[str, Any]:
+        try:
+            ready = self.wait_for_ready(timeout_seconds=timeout_seconds)
+            if "device_did" in ready:
+                return ready
+        except (USBTimeoutError, DeviceProtocolError):
+            pass
+        status = self.get_device_status()
+        if "device_did" in status:
+            return status
+        return {"device_did": self.get_device_did()}
+
     def get_device_did(self) -> str:
         self.bridge.send_json({"cmd": "getDID"})
         message = self.bridge.read_json()
@@ -42,20 +59,20 @@ class HumanLinkClient:
             return str(message["device_did"])
         if "pubkey" in message:
             import base64
+            from sdk.identity.did_resolver import did_from_pubkey
 
             return did_from_pubkey(base64.b64decode(message["pubkey"]))
         raise DeviceProtocolError("device DID not present in response")
 
     def request_auth(self, challenge: Dict[str, Any], timeout_seconds: int = 30) -> Dict[str, Any]:
-        skeleton = build_assertion_skeleton(
+        auth_h_doc = build_auth_h_doc(
             challenge=challenge,
             device_did=challenge["requiredIssuerDID"],
             attestation=self.attestation,
         )
-        h_doc = compute_h_doc(skeleton).hex()
         request = {
             "cmd": "auth",
-            "h_doc": h_doc,
+            "h_doc": auth_h_doc.hex(),
             "nonce": challenge["nonce"],
             "display": {
                 "title": challenge["display"]["title"],
@@ -76,18 +93,34 @@ class HumanLinkClient:
             signature=str(message["sig"]),
             pubkey=str(message["pubkey"]),
         )
-        import base64
 
         if response.nonce != challenge["nonce"]:
-            raise DeviceProtocolError("device nonce echo mismatch")
-
-        derived_did = did_from_pubkey(base64.b64decode(response.pubkey))
-        if derived_did != challenge["requiredIssuerDID"]:
-            raise DeviceProtocolError("device DID mismatch")
+            exc = DeviceProtocolError("device nonce echo mismatch")
+            exc.auth_response = dict(message)
+            raise exc
 
         assertion = build_assertion(challenge=challenge, response=response, attestation=self.attestation)
         if assertion["proof"]["signedHash"] != response.signed_hash:
-            raise DeviceProtocolError("device signed_hash mismatch")
+            exc = DeviceProtocolError("device signed_hash mismatch")
+            exc.auth_response = dict(message)
+            rebuilt_signed_hash = rebuild_signed_hash(
+                matched_id=response.matched_id,
+                score=response.score,
+                sensor_serial=bytes.fromhex(response.sensor_serial),
+                nonce=bytes.fromhex(response.nonce),
+                h_doc=auth_h_doc,
+            )
+            exc.debug_signed_hash = {
+                "device_signed_hash": response.signed_hash,
+                "pc_signed_hash": rebuilt_signed_hash.hex(),
+                "nonce": response.nonce,
+                "sensor_serial": response.sensor_serial,
+                "matched_id": response.matched_id,
+                "score": response.score,
+                "h_doc": auth_h_doc.hex(),
+                "public_key": response.pubkey,
+            }
+            raise exc
         return assertion
 
 

@@ -5,7 +5,7 @@ import os
 import time
 from typing import Dict, Optional
 
-from sdk.hardware.protocol import decode_message, encode_message
+from sdk.hardware.protocol import DeviceProtocolError, decode_message, encode_message
 
 
 class DeviceNotConnected(RuntimeError):
@@ -17,7 +17,14 @@ class USBTimeoutError(TimeoutError):
 
 
 def autodetect_serial_port() -> Optional[str]:
-    patterns = ["/dev/ttyUSB*", "/dev/tty.usbserial-*", "/dev/ttyACM*", "COM*"]
+    patterns = [
+        "/dev/cu.usbserial-*",
+        "/dev/cu.usbmodem*",
+        "/dev/ttyUSB*",
+        "/dev/tty.usbserial-*",
+        "/dev/ttyACM*",
+        "COM*",
+    ]
     for pattern in patterns:
         matches = glob.glob(pattern)
         if matches:
@@ -57,7 +64,12 @@ class USBSerialBridge:
         while time.time() < deadline:
             line = self._serial.readline()
             if line:
-                return decode_message(line)
+                try:
+                    return decode_message(line)
+                except DeviceProtocolError as exc:
+                    if "non-protocol log line" in str(exc):
+                        continue
+                    raise
         raise USBTimeoutError("Timed out waiting for device response")
 
     def close(self) -> None:

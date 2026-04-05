@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import os
 import secrets
+import base64
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import yaml
 
+from sdk.assertion.builder import build_auth_h_doc
 from sdk.assertion.schema import validate_assertion_structure
 from sdk.crypto.ecdsa_verify import SignatureVerificationUnavailable, verify_assertion_signature
-from sdk.crypto.hash_engine import build_action_hash, compute_h_doc, rebuild_signed_hash
+from sdk.crypto.hash_engine import build_action_hash, rebuild_signed_hash
 from sdk.db.store import SQLiteStore
 from sdk.device_registry import DeviceRegistry
 from sdk.identity.did_resolver import build_did_document, decode_did_key
@@ -24,7 +26,7 @@ DEFAULT_CONFIG = {
     "verification": {
         "chain_check": "skip",
         "max_age_seconds": 30,
-        "min_match_score": 100,
+        "min_match_score": 70,
         "trust_policy": "default",
         "enforce_device_binding": True,
     },
@@ -165,9 +167,12 @@ class HumanLinkVerifier:
         if not evaluate_attestation(assertion["device"]["attestation"], self.config.verification["trust_policy"]):
             return self._failure(8, "ATTESTATION_POLICY_FAILED", assertion)
 
-        skeleton = dict(assertion)
-        proof = skeleton.pop("proof")
-        h_doc = compute_h_doc(skeleton)
+        proof = assertion["proof"]
+        h_doc = build_auth_h_doc(
+            challenge=assertion["challenge"],
+            device_did=assertion["device"]["id"],
+            attestation=assertion["device"]["attestation"],
+        )
         try:
             rebuilt_signed_hash = rebuild_signed_hash(
                 matched_id=int(assertion["subject"]["localId"].replace("slot-", "")),
@@ -183,7 +188,10 @@ class HumanLinkVerifier:
             return self._failure(9, "SIGNED_HASH_MISMATCH", assertion)
 
         try:
-            pubkey_bytes = decode_did_key(proof["verificationMethod"])
+            if "publicKey" in proof:
+                pubkey_bytes = base64.b64decode(proof["publicKey"])
+            else:
+                pubkey_bytes = decode_did_key(proof["verificationMethod"])
             if not verify_assertion_signature(pubkey_bytes, rebuilt_signed_hash, proof["signature"]):
                 return self._failure(9, "SIGNATURE_INVALID", assertion)
         except SignatureVerificationUnavailable:

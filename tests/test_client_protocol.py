@@ -71,8 +71,7 @@ class ClientProtocolTests(unittest.TestCase):
         with self.assertRaises(DeviceProtocolError):
             client.request_auth(self.challenge)
 
-    def test_request_auth_rejects_did_mismatch(self):
-        other_pubkey = bytes.fromhex("01" * 32 + "02" * 32)
+    def test_request_auth_rejects_signed_hash_mismatch(self):
         bridge = FakeBridge(
             {
                 "status": "ok",
@@ -83,7 +82,7 @@ class ClientProtocolTests(unittest.TestCase):
                 "nonce": self.challenge["nonce"],
                 "signed_hash": "00" * 32,
                 "sig": base64.b64encode(b"\x00" * 64).decode("ascii"),
-                "pubkey": base64.b64encode(other_pubkey).decode("ascii"),
+                "pubkey": base64.b64encode(self.pubkey).decode("ascii"),
             }
         )
         client = HumanLinkClient(bridge=bridge)

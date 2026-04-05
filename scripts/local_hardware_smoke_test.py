@@ -10,6 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from sdk import HumanLinkClient, HumanLinkVerifier
+from sdk.hardware.protocol import DeviceProtocolError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,11 +33,12 @@ def main() -> int:
         attestation=verifier.get_device_attestation(),
     )
 
+    identity = client.get_device_identity()
     status = client.get_device_status()
     print("STATUS")
     print(json.dumps(status, indent=2, ensure_ascii=False))
 
-    device_did = client.get_device_did()
+    device_did = str(identity["device_did"])
     verifier.register_local_device(device_did, user_id=args.user_id)
     print("\nBOUND DEVICE DID")
     print(device_did)
@@ -53,7 +55,18 @@ def main() -> int:
     print("\nCHALLENGE")
     print(json.dumps(challenge, indent=2, ensure_ascii=False))
 
-    assertion = client.request_auth(challenge=challenge, timeout_seconds=30)
+    try:
+        assertion = client.request_auth(challenge=challenge, timeout_seconds=30)
+    except DeviceProtocolError as exc:
+        auth_response = getattr(exc, "auth_response", None)
+        if auth_response is not None:
+            print("\nAUTH RESPONSE (RAW)")
+            print(json.dumps(auth_response, indent=2, ensure_ascii=False))
+        debug_signed_hash = getattr(exc, "debug_signed_hash", None)
+        if debug_signed_hash is not None:
+            print("\nSIGNED HASH DEBUG")
+            print(json.dumps(debug_signed_hash, indent=2, ensure_ascii=False))
+        raise
     print("\nASSERTION")
     print(json.dumps(assertion, indent=2, ensure_ascii=False))
 

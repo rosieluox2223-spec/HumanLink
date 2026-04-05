@@ -5,8 +5,22 @@ import uuid
 from typing import Any, Dict
 
 from sdk.crypto.hash_engine import compute_h_doc, rebuild_signed_hash
-from sdk.identity.did_resolver import did_from_pubkey
 from sdk.types import DEFAULT_ATTESTATION, DeviceAuthResponse, Challenge, isoformat_z, utc_now
+
+
+def build_auth_h_doc(
+    challenge: Dict[str, Any],
+    device_did: str,
+    attestation: Dict[str, Any] | None = None,
+) -> bytes:
+    # Firmware receives h_doc before fingerprint matching completes, so the
+    # pre-sign skeleton must stay stable and use placeholder subject/evidence.
+    skeleton = build_assertion_skeleton(
+        challenge=challenge,
+        device_did=device_did,
+        attestation=attestation,
+    )
+    return compute_h_doc(skeleton)
 
 
 def build_assertion_skeleton(
@@ -56,29 +70,33 @@ def build_assertion(
     response: DeviceAuthResponse,
     attestation: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
-    pubkey_bytes = base64.b64decode(response.pubkey)
-    derived_did = did_from_pubkey(pubkey_bytes)
+    auth_h_doc = build_auth_h_doc(
+        challenge=challenge,
+        device_did=challenge["requiredIssuerDID"],
+        attestation=attestation,
+    )
     skeleton = build_assertion_skeleton(
         challenge=challenge,
-        device_did=derived_did,
+        device_did=challenge["requiredIssuerDID"],
         attestation=attestation,
         matched_id=response.matched_id,
         score=response.score,
         sensor_serial=response.sensor_serial,
     )
-    h_doc = compute_h_doc(skeleton)
     rebuilt = rebuild_signed_hash(
         matched_id=response.matched_id,
         score=response.score,
         sensor_serial=bytes.fromhex(response.sensor_serial),
         nonce=bytes.fromhex(response.nonce),
-        h_doc=h_doc,
+        h_doc=auth_h_doc,
     )
     proof = {
         "type": "ECDSA-P256",
         "signedHash": rebuilt.hex(),
         "signature": response.signature,
-        "verificationMethod": f"{derived_did}#key-0",
+        "verificationMethod": f"{challenge['requiredIssuerDID']}#key-0",
+        # Local fake-DID test mode still needs the raw pubkey for signature verification.
+        "publicKey": response.pubkey,
     }
     assertion = dict(skeleton)
     assertion["proof"] = proof

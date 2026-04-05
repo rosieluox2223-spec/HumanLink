@@ -1,5 +1,5 @@
 hardware:
-  serial_port: "/dev/cu.usbserial-0001"
+  serial_port: "/dev/cu.usbserial-10"
   usb_baud: 115200
 
 protocol:
